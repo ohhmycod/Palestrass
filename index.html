@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Allenamenti" />
+  <meta name="theme-color" content="#25402b" />
+  <title>Allenamenti — Diario palestra all'aperto</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icon-192.png" type="image/png" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app" id="app">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <path d="M3 9v6M6 7v10M18 7v10M21 9v6M6 12h12" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1 class="app-name">Allenamenti</h1>
+          <p class="app-sub">Palestra all'aperto</p>
+        </div>
+        <div class="header-badge" id="headerStreak" aria-live="polite"></div>
+      </div>
+    </header>
+
+    <main class="main">
+      <!-- ============ SEZIONE 1: ALLENAMENTO DEL GIORNO ============ -->
+      <section class="view active" id="view-log" data-view="log">
+        <div class="card date-card">
+          <div class="card-header row">
+            <div>
+              <p class="eyebrow">Seduta</p>
+              <h2>Allenamento del giorno</h2>
+              <p class="card-sub">Inserisci le ripetizioni di ogni serie. Se sono uguali, diventano automaticamente «3 × 12».</p>
+            </div>
+          </div>
+          <div class="date-row">
+            <label class="field date-field" for="workoutDate">
+              <span>Data</span>
+              <input type="date" id="workoutDate" />
+            </label>
+            <div class="date-quick">
+              <button type="button" class="btn-ghost small" id="btnToday">Oggi</button>
+              <button type="button" class="btn-ghost small" id="btnYesterday">Ieri</button>
+            </div>
+          </div>
+          <div class="date-meta" id="workoutDateMeta"></div>
+          <div class="date-extra" id="workoutDateActions"></div>
+        </div>
+
+        <div class="section-head">
+          <h2>Esercizi</h2>
+          <span class="count-badge" id="logExerciseCount">0</span>
+        </div>
+        <p class="order-hint">Tocca <strong>S</strong> per segnare una esecuzione semplificata, <strong>i</strong> per la guida tecnica.</p>
+        <div id="exerciseLogList" class="log-list"></div>
+
+        <div class="card note-card">
+          <label class="field" for="workoutNote">
+            <span>Note della seduta <em>(facoltative)</em></span>
+            <textarea id="workoutNote" rows="2" placeholder="Es. bel tempo, sbarra scivolosa, ultima serie più dura..."></textarea>
+          </label>
+        </div>
+
+        <div class="save-bar">
+          <button type="button" class="btn-primary" id="btnSaveWorkout">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12l4.5 4.5L19 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span id="saveBtnLabel">Salva allenamento</span>
+          </button>
+          <button type="button" class="btn-ghost small" id="btnResetDraft">Azzera</button>
+        </div>
+        <p class="save-feedback" id="saveFeedback" aria-live="polite"></p>
+      </section>
+
+      <!-- ============ SEZIONE 2: DASHBOARD ============ -->
+      <section class="view" id="view-dashboard" data-view="dashboard">
+        <div class="empty-state card" id="dashboardEmpty">
+          <div class="empty-icon" aria-hidden="true">
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="none"><path d="M4 19V11M10 19V5M16 19v-6M22 19H2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+          <h2>Ancora nessun allenamento</h2>
+          <p>Registra la tua prima seduta per vedere andamento, costanza e storico completo.</p>
+          <button type="button" class="btn-primary" data-go="log">Vai all'allenamento</button>
+        </div>
+
+        <div id="dashboardContent" class="hidden">
+          <div class="section-head">
+            <div>
+              <p class="eyebrow">Panoramica</p>
+              <h2>Resoconto generale</h2>
+            </div>
+            <span class="period-tag" id="dashboardPeriod"></span>
+          </div>
+          <div class="kpi-grid" id="kpiGrid"></div>
+
+          <div class="card">
+            <div class="card-header row">
+              <div>
+                <p class="eyebrow">Costanza</p>
+                <h2>Frequenza</h2>
+                <p class="card-sub">Obiettivo: 3 allenamenti a settimana.</p>
+              </div>
+              <span class="goal-pill" id="goalPill"></span>
+            </div>
+            <div id="frequencySummary" class="frequency-summary"></div>
+            <div class="chart-title">Ultime 8 settimane <span>linea tratteggiata = obiettivo 3</span></div>
+            <div id="weeklyChart" class="chart-wrap"></div>
+            <div id="gapSummary" class="gap-summary"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header row">
+              <div>
+                <p class="eyebrow">Progressi</p>
+                <h2>Andamento ripetizioni</h2>
+                <p class="card-sub">Confronto tra sedute consecutive: totale delle ripetizioni e miglior serie.</p>
+              </div>
+            </div>
+            <div id="trendChips" class="trend-chips"></div>
+            <div id="trendDetail" class="trend-detail"></div>
+            <div id="trendList" class="trend-list"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <p class="eyebrow">Dettagli</p>
+              <h2>Il tuo resoconto</h2>
+            </div>
+            <div id="reportGrid" class="report-grid"></div>
+            <div class="chart-title">Giorni della settimana più frequenti</div>
+            <div id="weekdayChart" class="weekday-chart"></div>
+          </div>
+
+          <div class="section-head history-head">
+            <div>
+              <p class="eyebrow">Archivio</p>
+              <h2>Tutti gli allenamenti</h2>
+            </div>
+            <span class="count-badge" id="historyCount">0</span>
+          </div>
+          <div class="history-toolbar">
+            <input type="text" id="historySearch" class="search-input" placeholder="Cerca per data o nota..." />
+            <button type="button" class="btn-ghost small" id="btnToggleHistory">Comprimi tutto</button>
+          </div>
+          <div id="historyList" class="history-list"></div>
+        </div>
+      </section>
+
+      <!-- ============ SEZIONE 3: GESTIONE ESERCIZI ============ -->
+      <section class="view" id="view-exercises" data-view="exercises">
+        <div class="card">
+          <div class="card-header row">
+            <div>
+              <p class="eyebrow">Il tuo programma</p>
+              <h2>Gestisci esercizi</h2>
+              <p class="card-sub">Aggiungi, modifica, elimina o cambia ordine: le altre sezioni si aggiornano subito.</p>
+            </div>
+          </div>
+          <button type="button" class="btn-primary" id="btnAddExercise">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5V19M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            <span>Aggiungi esercizio</span>
+          </button>
+        </div>
+
+        <div class="section-head">
+          <h2>Ordine degli esercizi</h2>
+          <span class="count-badge" id="manageExerciseCount">0</span>
+        </div>
+        <p class="order-hint">Trascina la riga per riordinare, oppure usa le frecce ↑ ↓. Tocca la <strong>i</strong> per la guida tecnica.</p>
+        <div id="exerciseManageList" class="manage-list"></div>
+
+        <div class="card subtle backup-card">
+          <div class="card-header">
+            <h2>Backup dei dati</h2>
+            <p>Tutto è salvato su questo dispositivo. Esporta un file JSON per conservare una copia o ripristinare i dati su un altro browser.</p>
+          </div>
+          <div class="backup-actions">
+            <button type="button" class="btn-secondary" id="btnExport">Esporta backup</button>
+            <label class="btn-secondary" for="importBackupInput" style="cursor:pointer;">Importa backup</label>
+            <input type="file" id="importBackupInput" accept="application/json,.json" hidden />
+          </div>
+          <p class="field-hint" id="backupStatus" aria-live="polite"></p>
+        </div>
+      </section>
+    </main>
+
+    <!-- Guida tecnica esercizio -->
+    <div class="modal-overlay" id="guideOverlay" aria-hidden="true">
+      <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="guideTitle">
+        <div class="modal-handle" aria-hidden="true"></div>
+        <button type="button" class="modal-close" data-close="guideOverlay" aria-label="Chiudi">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M6 6L18 18M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+        <p class="eyebrow" id="guideMuscles"></p>
+        <h2 class="modal-title" id="guideTitle"></h2>
+        <p class="guide-intro" id="guideIntro"></p>
+        <div class="guide-figure-wrap">
+          <div id="guideFigure" class="guide-figure"></div>
+          <div class="guide-captions"><span>Partenza</span><span>Arrivo</span></div>
+        </div>
+        <div class="guide-block">
+          <h3><span class="block-dot good"></span>Come farlo bene</h3>
+          <ul id="guideTips" class="guide-list"></ul>
+        </div>
+        <div class="guide-block">
+          <h3><span class="block-dot bad"></span>Errori da evitare</h3>
+          <ul id="guideErrors" class="guide-list mistakes"></ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- Aggiungi / modifica esercizio -->
+    <div class="modal-overlay" id="editOverlay" aria-hidden="true">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
+        <div class="modal-handle" aria-hidden="true"></div>
+        <button type="button" class="modal-close" data-close="editOverlay" aria-label="Chiudi">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M6 6L18 18M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+        <h2 class="modal-title" id="editModalTitle">Nuovo esercizio</h2>
+        <form id="editExerciseForm" class="edit-form" autocomplete="off">
+          <label class="field" for="editName">
+            <span>Nome esercizio</span>
+            <input type="text" id="editName" maxlength="80" placeholder="Es. Muscle Up" required />
+          </label>
+          <div class="field-row">
+            <label class="field" for="editSets">
+              <span>Serie predefinite</span>
+              <select id="editSets">
+                <option value="1">1 serie</option>
+                <option value="2">2 serie</option>
+                <option value="3" selected>3 serie</option>
+                <option value="4">4 serie</option>
+                <option value="5">5 serie</option>
+                <option value="6">6 serie</option>
+              </select>
+            </label>
+            <label class="field" for="editMuscles">
+              <span>Muscoli <em>(facoltativo)</em></span>
+              <input type="text" id="editMuscles" maxlength="120" placeholder="Es. Petto, tricipiti" />
+            </label>
+          </div>
+          <label class="field" for="editTips">
+            <span>Suggerimenti tecnici <em>(uno per riga, facoltativo)</em></span>
+            <textarea id="editTips" rows="4" placeholder="Schiena dritta&#10;Gomiti a 45°&#10;Scendi in modo controllato"></textarea>
+          </label>
+          <div class="modal-actions">
+            <button type="button" class="btn-ghost danger-text hidden" id="btnDeleteExercise">Elimina</button>
+            <button type="submit" class="btn-primary" id="btnSaveExercise">Salva esercizio</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Conferma generica -->
+    <div class="modal-overlay" id="confirmOverlay" aria-hidden="true">
+      <div class="modal modal-small" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+        <div class="modal-handle" aria-hidden="true"></div>
+        <h2 class="modal-title" id="confirmTitle">Conferma</h2>
+        <p class="confirm-text" id="confirmText"></p>
+        <div class="modal-actions">
+          <button type="button" class="btn-ghost" data-close="confirmOverlay">Annulla</button>
+          <button type="button" class="btn-danger" id="confirmOk">Conferma</button>
+        </div>
+      </div>
+    </div>
+
+    <nav class="bottom-nav" aria-label="Sezioni">
+      <button type="button" class="nav-btn active" data-target="log">
+        <span class="nav-icon">
+          <svg width="23" height="23" viewBox="0 0 24 24" fill="none"><rect x="4" y="4" width="16" height="16" rx="3" stroke="currentColor" stroke-width="1.7"/><path d="M8 9h8M8 13h8M8 17h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        </span>
+        <span class="nav-label">Allenamento</span>
+      </button>
+      <button type="button" class="nav-btn" data-target="dashboard">
+        <span class="nav-icon">
+          <svg width="23" height="23" viewBox="0 0 24 24" fill="none"><path d="M4 19V11M10 19V5M16 19v-6M22 19H2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        <span class="nav-label">Dashboard</span>
+      </button>
+      <button type="button" class="nav-btn" data-target="exercises">
+        <span class="nav-icon">
+          <svg width="23" height="23" viewBox="0 0 24 24" fill="none"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="9" cy="7" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="11" cy="17" r="2" fill="currentColor"/></svg>
+        </span>
+        <span class="nav-label">Esercizi</span>
+      </button>
+    </nav>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="exercises-data.js"></script>
+  <script src="historical-data.js"></script>
+  <script src="app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch((err) => {
+          console.warn('Service worker non registrato:', err);
+        });
+      });
+    }
+  </script>
+</body>
+</html>
