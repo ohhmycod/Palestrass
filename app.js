@@ -206,6 +206,7 @@
       archived: [],
       workouts: historyWorkouts(),
       drafts: {},
+      progressHidden: {},
       historyImported: true
     };
     s.drafts[today] = makeEmptyDraft(today);
@@ -275,6 +276,12 @@
         };
       }) : []),
       drafts: raw.drafts && typeof raw.drafts === 'object' ? raw.drafts : {},
+      progressHidden: raw.progressHidden && typeof raw.progressHidden === 'object'
+        ? Object.keys(raw.progressHidden).reduce(function (o, k) {
+            if (raw.progressHidden[k]) o[k] = true;
+            return o;
+          }, {})
+        : {},
       historyImported: true
     };
     // Dati storici inclusi nell'app: aggiunti solo alla prima apertura (o se mancano del tutto)
@@ -798,7 +805,9 @@
 
   var PROGRESS_COLORS = ['#3f6b3a', '#d97b36', '#4a7fb5', '#b85c8a', '#7a6a4a', '#2f8f8a', '#8b5e3c', '#6b7a3f', '#a04a4a', '#5a6ea8', '#7a5aa8'];
 
-  function renderProgress(trendData) {
+  function renderProgress(rawTrendData) {
+    ui.progressAll = rawTrendData;
+    var trendData = rawTrendData.filter(function (t) { return !state.progressHidden || !state.progressHidden[t.ex.id]; });
     var allSeries = trendData.map(function (t, i) {
       return {
         id: t.ex.id,
@@ -821,14 +830,19 @@
     var active = focus ? [focus] : withData;
 
     // controlli (metrica + legenda)
+    var shownCount = rawTrendData.filter(function (t) { return !state.progressHidden || !state.progressHidden[t.ex.id]; }).length;
     $('#progressControls').innerHTML =
       '<div class="progress-bar">' +
         '<div class="segmented" role="group" aria-label="Metrica">' +
           '<button type="button" class="' + (metric === 'max' ? 'active' : '') + '" data-metric="max">Miglior serie</button>' +
           '<button type="button" class="' + (metric === 'total' ? 'active' : '') + '" data-metric="total">Totale seduta</button>' +
         '</div>' +
-        '<span class="progress-hint">Tocca un esercizio per isolare · scorri per lo storico</span>' +
+        '<button type="button" class="filter-btn" id="btnProgressFilter" aria-label="Scegli esercizi da mostrare">' +
+          '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>' +
+          'Esercizi <b>' + shownCount + '/' + rawTrendData.length + '</b>' +
+        '</button>' +
       '</div>' +
+      '<p class="progress-hint">Tocca un esercizio per isolare · scorri verso destra per lo storico</p>' +
       '<div class="progress-legend">' +
         '<button type="button" class="legend-chip' + (!focus ? ' active' : '') + '" data-focus="">Tutti</button>' +
         allSeries.map(function (t) {
@@ -845,7 +859,11 @@
     });
     dates.sort();
     if (!dates.length) {
-      $('#progressChartWrap').innerHTML = '<p class="card-sub">Registra almeno una seduta per vedere l\'andamento.</p>';
+      $('#progressChartWrap').innerHTML = '<p class="card-sub">' +
+        ((ui.progressAll && ui.progressAll.length && !allSeries.length)
+          ? 'Nessun esercizio selezionato: tocca «Esercizi» per scegliere quali mostrare.'
+          : 'Registra almeno una seduta per vedere l\'andamento.') +
+        '</p>';
       $('#progressStats').innerHTML = '';
       $('#progressList').innerHTML = '';
       return;
@@ -960,6 +978,27 @@
         deltaBadge(t.delta) +
         '</button>';
     }).join('');
+  }
+
+  function renderProgressFilter() {
+    var list = ui.progressAll || [];
+    $('#progressFilterList').innerHTML = list.map(function (t, i) {
+      var hidden = !!(state.progressHidden && state.progressHidden[t.ex.id]);
+      return '<label class="filter-item' + (hidden ? ' off' : '') + '">' +
+        '<input type="checkbox" class="filter-check" data-filter-ex="' + esc(t.ex.id) + '"' + (hidden ? '' : ' checked') + '>' +
+        '<span class="legend-dot" style="background:' + PROGRESS_COLORS[i % PROGRESS_COLORS.length] + '"></span>' +
+        '<span class="filter-name">' + esc(t.ex.name) + (t.ex._deleted ? ' (elim.)' : '') + '</span>' +
+        '<span class="filter-count">' + t.series.length + '</span>' +
+        '</label>';
+    }).join('') || '<p class="card-sub">Nessun esercizio disponibile.</p>';
+  }
+
+  function setProgressFilter(hiddenMap) {
+    state.progressHidden = hiddenMap;
+    if (ui.progressFocus && hiddenMap[ui.progressFocus]) ui.progressFocus = null;
+    hideProgressHover();
+    saveState();
+    renderDashboard();
   }
 
   function updateProgressHover(clientX, svgEl) {
@@ -1150,6 +1189,8 @@
     }).join('');
 
     renderHistory();
+    scrollChartsToEnd();
+    requestAnimationFrame(scrollChartsToEnd);
   }
 
   function workoutEntriesInOrder(workout) {
@@ -1591,15 +1632,22 @@
   }
 
   /* ============ RENDER TOTALE ============ */
+  // Tutti i grafici partono sempre dalla parte più a destra (dati più recenti):
+  // scorrendo / facendo swipe verso destra si vedono via via i dati passati.
   function scrollChartsToEnd() {
-    $$('.chart-scroll').forEach(function (el) { el.scrollLeft = el.scrollWidth; });
+    $$('.chart-scroll').forEach(function (el) {
+      if (el.offsetParent === null) return;
+      el.scrollLeft = el.scrollWidth;
+    });
   }
 
   function renderAll() {
     renderLog();
     renderDashboard();
     renderManage();
+    scrollChartsToEnd();
     requestAnimationFrame(scrollChartsToEnd);
+    setTimeout(scrollChartsToEnd, 80);
   }
 
   /* ============ EVENTI ============ */
@@ -1722,6 +1770,32 @@
       saveState();
       renderLog();
       toast('Campi azzerati');
+    });
+
+    /* Filtro esercizi nel grafico progressi */
+    $('#progressControls').addEventListener('click', function (e) {
+      if (e.target.closest('#btnProgressFilter')) {
+        renderProgressFilter();
+        openModal('progressFilterOverlay');
+      }
+    });
+    $('#progressFilterList').addEventListener('change', function (e) {
+      var chk = e.target.closest('[data-filter-ex]');
+      if (!chk) return;
+      var map = Object.assign({}, state.progressHidden || {});
+      if (chk.checked) delete map[chk.dataset.filterEx]; else map[chk.dataset.filterEx] = true;
+      chk.closest('.filter-item').classList.toggle('off', !chk.checked);
+      setProgressFilter(map);
+    });
+    $('#btnFilterAll').addEventListener('click', function () {
+      setProgressFilter({});
+      renderProgressFilter();
+    });
+    $('#btnFilterNone').addEventListener('click', function () {
+      var map = {};
+      (ui.progressAll || []).forEach(function (t) { map[t.ex.id] = true; });
+      setProgressFilter(map);
+      renderProgressFilter();
     });
 
     /* Dashboard — grafico unificato progressi */
@@ -1935,5 +2009,7 @@
   ensureDraftEntries(draftFor(state.uiDate));
   if (!state.drafts[state.uiDate].note && $('#workoutNote')) $('#workoutNote').value = '';
   bindEvents();
+  window.addEventListener('resize', scrollChartsToEnd);
+  window.addEventListener('orientationchange', function () { setTimeout(scrollChartsToEnd, 200); });
   renderAll();
 })();

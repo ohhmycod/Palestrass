@@ -311,6 +311,27 @@
       </div>
     </div>
 
+    <!-- Filtro esercizi nel grafico progressi -->
+    <div class="modal-overlay" id="progressFilterOverlay" aria-hidden="true">
+      <div class="modal modal-small" role="dialog" aria-modal="true" aria-labelledby="progressFilterTitle">
+        <div class="modal-handle" aria-hidden="true"></div>
+        <button type="button" class="modal-close" data-close="progressFilterOverlay" aria-label="Chiudi">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+        <p class="eyebrow">Progressi</p>
+        <h2 class="modal-title" id="progressFilterTitle">Esercizi nel grafico</h2>
+        <p class="card-sub">Scegli quali esercizi mostrare o escludere dal grafico.</p>
+        <div class="filter-quick">
+          <button type="button" class="btn-ghost small" id="btnFilterAll">Mostra tutti</button>
+          <button type="button" class="btn-ghost small" id="btnFilterNone">Nascondi tutti</button>
+        </div>
+        <div id="progressFilterList" class="filter-list"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn-primary" data-close="progressFilterOverlay">Fatto</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Selettore ripetizioni (wheel) -->
     <div class="modal-overlay" id="pickerOverlay" aria-hidden="true">
       <div class="modal modal-small" role="dialog" aria-modal="true" aria-labelledby="pickerTitle">
