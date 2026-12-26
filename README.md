@@ -12,11 +12,11 @@ Poi apri `http://localhost:8766`. Per installarla come app su iPhone serve HTTPS
 
 ## Funzioni
 
-- **Allenamento**: data della seduta (con scorciatoie Oggi/Ieri), ripetizioni per ogni serie di ogni esercizio nell'ordine configurato. Quando tutte le serie hanno lo stesso valore, il campo si compatta automaticamente in `3 × 12`; modificando quel numero si aggiornano tutte le serie, oppure si può scomporre per inserire valori diversi (es. `10, 8, 7`). Numero di serie regolabile per singola seduta, pulsante **S** per segnare una esecuzione semplificata, note facoltative, copia dall'ultima seduta.
-- **Guida tecnica**: pallino `i` accanto a ogni esercizio con illustrazione SVG in due fasi (partenza/arrivo), muscoli coinvolti, suggerimenti ed errori da evitare. Funziona offline.
-- **Dashboard**: KPI generali, frequenza settimanale con obiettivo 3 volte a settimana e grafico delle ultime 8 settimane, media dei giorni tra le sedute, andamento delle ripetizioni per esercizio (variazione rispetto alla seduta precedente, grafico e miglior serie, badge «semplificato») e archivio completo di tutti i giorni con modifica/eliminazione.
-- **Esercizi**: aggiunta, modifica, eliminazione e riordino (frecce ↑ ↓ o trascinamento). L'ordine e le modifiche si riflettono subito nelle altre sezioni. Gli esercizi eliminati restano visibili nello storico delle sedute già salvate.
-- **Backup**: esportazione/importazione JSON nella sezione Esercizi.
+- **Allenamento**: box con l'eventuale nota dell'allenamento precedente, poi data della seduta (Oggi/Ieri). Per ogni serie si sceglie il numero con un selettore a rotella verticale (0–50, stile sveglia iPhone). Se le serie sono uguali si compattano in `3 × 12` (toccando il valore si aggiornano tutte) e si possono scomporre per valori diversi. Per ogni esercizio: record personale (ripetizione massima) visibile accanto al nome, pulsante **S** per segnare l'esecuzione semplificata (se abilitato), pallino **i** per la guida.
+- **Guida tecnica**: pallino `i` con illustrazione SVG in due fasi (o immagini personalizzate), muscoli coinvolti, descrizione, suggerimenti ed errori da evitare. Modificabile dalla sezione Esercizi.
+- **Dashboard**: KPI generali, frequenza settimanale con obiettivo 3 volte a settimana e grafico scorrevole di tutte le settimane registrate (scorri a destra/sinistra), media dei giorni tra le sedute, panoramica scatter di tutti gli esercizi, andamento per esercizio con grafico scorrevole completo e storico di tutti i giorni.
+- **Esercizi**: aggiunta, modifica (nome, serie, record, muscoli, descrizione, suggerimenti, errori, immagini URL, mostra/nascondi record e tasto S), riordino tramite trascinamento, nascondi/mostra nell'allenamento e eliminazione (gli eliminati finiscono in una sezione in basso e restano nello storico/dashboard finché hanno dati).
+- **Backup**: esportazione/importazione JSON. I dati sono salvati solo localmente sul dispositivo (`localStorage`).
 
 ## Dati storici importati
 

@@ -36,6 +36,8 @@
     <main class="main">
       <!-- ============ SEZIONE 1: ALLENAMENTO DEL GIORNO ============ -->
       <section class="view active" id="view-log" data-view="log">
+        <div id="prevNoteBox"></div>
+
         <div class="card date-card">
           <div class="card-header row">
             <div>
@@ -62,7 +64,7 @@
           <h2>Esercizi</h2>
           <span class="count-badge" id="logExerciseCount">0</span>
         </div>
-        <p class="order-hint">Tocca <strong>S</strong> per segnare una esecuzione semplificata, <strong>i</strong> per la guida tecnica.</p>
+        <p class="order-hint">Tocca il numero per scegliere le ripetizioni, <strong>i</strong> per la guida tecnica.</p>
         <div id="exerciseLogList" class="log-list"></div>
 
         <div class="card note-card">
@@ -113,7 +115,7 @@
               <span class="goal-pill" id="goalPill"></span>
             </div>
             <div id="frequencySummary" class="frequency-summary"></div>
-            <div class="chart-title">Ultime 8 settimane <span>linea tratteggiata = obiettivo 3</span></div>
+            <div class="chart-title">Settimane (scorri per vedere lo storico) <span>linea tratteggiata = obiettivo 3</span></div>
             <div id="weeklyChart" class="chart-wrap"></div>
             <div id="gapSummary" class="gap-summary"></div>
           </div>
@@ -126,6 +128,7 @@
                 <p class="card-sub">Confronto tra sedute consecutive: totale delle ripetizioni e miglior serie.</p>
               </div>
             </div>
+            <div id="scatterBlock"></div>
             <div id="trendChips" class="trend-chips"></div>
             <div id="trendDetail" class="trend-detail"></div>
             <div id="trendList" class="trend-list"></div>
@@ -176,8 +179,11 @@
           <h2>Ordine degli esercizi</h2>
           <span class="count-badge" id="manageExerciseCount">0</span>
         </div>
-        <p class="order-hint">Trascina la riga per riordinare, oppure usa le frecce ↑ ↓. Tocca la <strong>i</strong> per la guida tecnica.</p>
+        <p class="order-hint">Trascina la riga per riordinare. Tocca <strong>Modifica</strong> per impostazioni, record e guida.</p>
         <div id="exerciseManageList" class="manage-list"></div>
+
+        <div class="manage-section-title">Esercizi eliminati</div>
+        <div id="archivedExercisesList" class="manage-list"></div>
 
         <div class="card subtle backup-card">
           <div class="card-header">
@@ -244,15 +250,34 @@
                 <option value="6">6 serie</option>
               </select>
             </label>
-            <label class="field" for="editMuscles">
-              <span>Muscoli <em>(facoltativo)</em></span>
-              <input type="text" id="editMuscles" maxlength="120" placeholder="Es. Petto, tricipiti" />
+            <label class="field" for="editRecord">
+              <span>Record (rip. max)</span>
+              <input type="number" id="editRecord" min="0" max="999" inputmode="numeric" placeholder="Automatico" />
             </label>
           </div>
-          <label class="field" for="editTips">
-            <span>Suggerimenti tecnici <em>(uno per riga, facoltativo)</em></span>
-            <textarea id="editTips" rows="4" placeholder="Schiena dritta&#10;Gomiti a 45°&#10;Scendi in modo controllato"></textarea>
+          <label class="field" for="editMuscles">
+            <span>Muscoli <em>(facoltativo)</em></span>
+            <input type="text" id="editMuscles" maxlength="120" placeholder="Es. Petto, tricipiti" />
           </label>
+          <label class="field" for="editIntro">
+            <span>Descrizione guida <em>(facoltativa)</em></span>
+            <textarea id="editIntro" rows="2" placeholder="Breve descrizione dell'esercizio"></textarea>
+          </label>
+          <label class="field" for="editTips">
+            <span>Suggerimenti tecnici <em>(uno per riga)</em></span>
+            <textarea id="editTips" rows="4" placeholder="Schiena dritta&#10;Gomiti a 45°"></textarea>
+          </label>
+          <label class="field" for="editErrors">
+            <span>Errori da evitare <em>(uno per riga)</em></span>
+            <textarea id="editErrors" rows="3" placeholder="Non inarcare la schiena"></textarea>
+          </label>
+          <label class="field" for="editImages">
+            <span>Immagini guida (URL, uno per riga) <em>(facoltativo)</em></span>
+            <textarea id="editImages" rows="2" placeholder="https://..."></textarea>
+          </label>
+          <div class="setting-row"><label for="editShowRecord">Mostra record in allenamento</label><input type="checkbox" class="toggle" id="editShowRecord" checked></div>
+          <div class="setting-row"><label for="editShowSimplified">Mostra tasto “S” (semplificato)</label><input type="checkbox" class="toggle" id="editShowSimplified" checked></div>
+          <p class="small-note">Puoi nascondere un esercizio dall'elenco senza perderne lo storico (usa l'icona occhio nella lista).</p>
           <div class="modal-actions">
             <button type="button" class="btn-ghost danger-text hidden" id="btnDeleteExercise">Elimina</button>
             <button type="submit" class="btn-primary" id="btnSaveExercise">Salva esercizio</button>
@@ -270,6 +295,26 @@
         <div class="modal-actions">
           <button type="button" class="btn-ghost" data-close="confirmOverlay">Annulla</button>
           <button type="button" class="btn-danger" id="confirmOk">Conferma</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Selettore ripetizioni (wheel) -->
+    <div class="modal-overlay" id="pickerOverlay" aria-hidden="true">
+      <div class="modal modal-small" role="dialog" aria-modal="true" aria-labelledby="pickerTitle">
+        <div class="modal-handle" aria-hidden="true"></div>
+        <button type="button" class="modal-close" data-close="pickerOverlay" aria-label="Chiudi">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+        <p class="eyebrow" id="pickerEyebrow">Ripetizioni</p>
+        <h2 class="modal-title" id="pickerTitle">Seleziona</h2>
+        <div class="wheel-wrap">
+          <div class="wheel-highlight" aria-hidden="true"></div>
+          <div class="wheel" id="repWheel" aria-label="Selettore valore"></div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-ghost" data-close="pickerOverlay">Annulla</button>
+          <button type="button" class="btn-primary" id="pickerConfirm">Conferma</button>
         </div>
       </div>
     </div>
