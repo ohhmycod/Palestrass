@@ -128,10 +128,10 @@
                 <p class="card-sub">Confronto tra sedute consecutive: totale delle ripetizioni e miglior serie.</p>
               </div>
             </div>
-            <div id="scatterBlock"></div>
-            <div id="trendChips" class="trend-chips"></div>
-            <div id="trendDetail" class="trend-detail"></div>
-            <div id="trendList" class="trend-list"></div>
+            <div id="progressControls" class="progress-controls"></div>
+            <div id="progressChartWrap" class="progress-chart-wrap"></div>
+            <div id="progressStats" class="progress-stats"></div>
+            <div id="progressList" class="progress-list"></div>
           </div>
 
           <div class="card">
@@ -271,10 +271,22 @@
             <span>Errori da evitare <em>(uno per riga)</em></span>
             <textarea id="editErrors" rows="3" placeholder="Non inarcare la schiena"></textarea>
           </label>
-          <label class="field" for="editImages">
-            <span>Immagini guida (URL, uno per riga) <em>(facoltativo)</em></span>
+          <div class="field">
+            <span>Immagini della guida</span>
+            <div id="editImagePreview" class="gallery-edit"></div>
+            <div class="gallery-actions">
+              <label class="btn-ghost small gallery-upload" for="editImageInput">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" stroke="currentColor" stroke-width="1.8"/><circle cx="8.5" cy="10" r="1.5" fill="currentColor"/><path d="M4 17l5-4 3.5 3 3-2.5L20 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                Aggiungi dalla galleria
+              </label>
+              <input type="file" id="editImageInput" accept="image/*" multiple class="file-input" />
+            </div>
+            <p class="small-note">Le foto vengono ridimensionate e salvate sul dispositivo. Puoi rimuovere qualsiasi immagine, inclusa l'illustrazione predefinita.</p>
+          </div>
+          <details class="field url-details">
+            <summary><span>Aggiungi immagini tramite link <em>(facoltativo)</em></span></summary>
             <textarea id="editImages" rows="2" placeholder="https://..."></textarea>
-          </label>
+          </details>
           <div class="setting-row"><label for="editShowRecord">Mostra record in allenamento</label><input type="checkbox" class="toggle" id="editShowRecord" checked></div>
           <div class="setting-row"><label for="editShowSimplified">Mostra tasto “S” (semplificato)</label><input type="checkbox" class="toggle" id="editShowSimplified" checked></div>
           <p class="small-note">Puoi nascondere un esercizio dall'elenco senza perderne lo storico (usa l'icona occhio nella lista).</p>

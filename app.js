@@ -98,7 +98,12 @@
     editingExerciseId: null,
     confirmAction: null,
     dragId: null,
-    picker: null
+    picker: null,
+    progressMetric: 'max',
+    progressFocus: null,
+    progressHoverDate: null,
+    editImages: [],
+    editHideDefault: false
   };
   var toastTimer = null;
 
@@ -229,7 +234,9 @@
           showSimplified: ex.showSimplified !== false,
           showRecord: ex.showRecord !== false,
           record: (isFinite(rec) && rec >= 0) ? rec : null,
-          images: Array.isArray(ex.images) ? ex.images.map(String).filter(Boolean) : []
+          images: Array.isArray(ex.images) ? ex.images.map(String).filter(Boolean) : [],
+          urlImages: Array.isArray(ex.urlImages) ? ex.urlImages.map(String).filter(Boolean) : [],
+          hideDefaultIllustration: !!ex.hideDefaultIllustration
         };
       }) : base.exercises,
       archived: Array.isArray(raw.archived) ? raw.archived.map(function (ex, i) {
@@ -249,6 +256,8 @@
           showRecord: ex.showRecord !== false,
           record: (isFinite(rec) && rec >= 0) ? rec : null,
           images: Array.isArray(ex.images) ? ex.images.map(String).filter(Boolean) : [],
+          urlImages: Array.isArray(ex.urlImages) ? ex.urlImages.map(String).filter(Boolean) : [],
+          hideDefaultIllustration: !!ex.hideDefaultIllustration,
           _deleted: true
         };
       }) : [],
@@ -660,6 +669,10 @@
       }).join('') + '</div>';
       var caps = $('#guideFigure').parentNode.querySelector('.guide-captions');
       if (caps) caps.style.display = 'none';
+    } else if (ex.hideDefaultIllustration) {
+      $('#guideFigure').innerHTML = '';
+      var caps3 = $('#guideFigure').parentNode.querySelector('.guide-captions');
+      if (caps3) caps3.style.display = 'none';
     } else {
       $('#guideFigure').innerHTML = DATA.getIllustration(ex.guide);
       var caps2 = $('#guideFigure').parentNode.querySelector('.guide-captions');
@@ -783,6 +796,210 @@
     return '<span class="delta flat">' + (withSign ? '=' : '= 0') + '</span>';
   }
 
+  var PROGRESS_COLORS = ['#3f6b3a', '#d97b36', '#4a7fb5', '#b85c8a', '#7a6a4a', '#2f8f8a', '#8b5e3c', '#6b7a3f', '#a04a4a', '#5a6ea8', '#7a5aa8'];
+
+  function renderProgress(trendData) {
+    var allSeries = trendData.map(function (t, i) {
+      return {
+        id: t.ex.id,
+        name: t.ex.name,
+        unit: exUnit(t.ex.id),
+        color: PROGRESS_COLORS[i % PROGRESS_COLORS.length],
+        series: t.series,
+        last: t.last,
+        delta: t.delta,
+        best: t.series.reduce(function (a, b) { return (!a || b.total > a.total) ? b : a; }, null),
+        bestMax: t.series.reduce(function (a, b) { return Math.max(a, b.max); }, 0),
+        avgTotal: t.series.length ? t.series.reduce(function (a, b) { return a + b.total; }, 0) / t.series.length : 0
+      };
+    });
+    var withData = allSeries.filter(function (t) { return t.series.length; });
+
+    if (ui.progressFocus && !withData.some(function (t) { return t.id === ui.progressFocus; })) ui.progressFocus = null;
+    var focus = ui.progressFocus ? withData.find(function (t) { return t.id === ui.progressFocus; }) : null;
+    var metric = ui.progressMetric === 'total' ? 'total' : 'max';
+    var active = focus ? [focus] : withData;
+
+    // controlli (metrica + legenda)
+    $('#progressControls').innerHTML =
+      '<div class="progress-bar">' +
+        '<div class="segmented" role="group" aria-label="Metrica">' +
+          '<button type="button" class="' + (metric === 'max' ? 'active' : '') + '" data-metric="max">Miglior serie</button>' +
+          '<button type="button" class="' + (metric === 'total' ? 'active' : '') + '" data-metric="total">Totale seduta</button>' +
+        '</div>' +
+        '<span class="progress-hint">Tocca un esercizio per isolare · scorri per lo storico</span>' +
+      '</div>' +
+      '<div class="progress-legend">' +
+        '<button type="button" class="legend-chip' + (!focus ? ' active' : '') + '" data-focus="">Tutti</button>' +
+        allSeries.map(function (t) {
+          return '<button type="button" class="legend-chip' + (focus && focus.id === t.id ? ' active' : '') + '" data-focus="' + esc(t.id) + '">' +
+            '<span class="legend-dot" style="background:' + t.color + '"></span>' + esc(t.name) +
+            (t.ex && t.ex._deleted ? ' (elim.)' : '') + '</button>';
+        }).join('') +
+      '</div>';
+
+    // date uniche ordinate, con spaziatura uniforme per leggibilità
+    var dates = [];
+    active.forEach(function (t) {
+      t.series.forEach(function (p) { if (dates.indexOf(p.date) === -1) dates.push(p.date); });
+    });
+    dates.sort();
+    if (!dates.length) {
+      $('#progressChartWrap').innerHTML = '<p class="card-sub">Registra almeno una seduta per vedere l\'andamento.</p>';
+      $('#progressStats').innerHTML = '';
+      $('#progressList').innerHTML = '';
+      return;
+    }
+
+    function valOf(t, p) { return metric === 'total' ? p.total : p.max; }
+
+    var repsSeries = active.filter(function (t) { return t.unit !== 's'; });
+    var secsSeries = active.filter(function (t) { return t.unit === 's'; });
+    var hasSecondary = !focus && repsSeries.length && secsSeries.length;
+    function axisMax(list) {
+      var m = 0;
+      list.forEach(function (t) { t.series.forEach(function (p) { m = Math.max(m, valOf(t, p)); }); });
+      return Math.max(5, m + Math.max(2, Math.round(m * 0.14)));
+    }
+    var leftMax = axisMax(focus ? active : (repsSeries.length ? repsSeries : secsSeries));
+    var rightMax = hasSecondary ? axisMax(secsSeries) : null;
+
+    var h = 236, left = 42, right = hasSecondary ? 44 : 16, top = 18, bottom = 38;
+    var step = dates.length > 1 ? 46 : 100;
+    var w = Math.max(560, left + right + (dates.length - 1) * step);
+    var innerW = w - left - right, innerH = h - top - bottom;
+    var dateIndex = {};
+    dates.forEach(function (d, i) { dateIndex[d] = i; });
+    function xAt(i) { return dates.length === 1 ? left + innerW / 2 : left + i * (innerW / (dates.length - 1)); }
+    function yAt(v, t) {
+      var max = (hasSecondary && t && t.unit === 's') ? rightMax : leftMax;
+      return top + innerH - (v / max) * innerH;
+    }
+
+    var grid = [0, 0.25, 0.5, 0.75, 1].map(function (f) {
+      var y = top + f * innerH;
+      var labL = Math.round(leftMax * (1 - f));
+      var labR = hasSecondary ? '<text x="' + (w - right + 6) + '" y="' + (y + 3.5) + '" font-size="9" fill="#b8793c">' + Math.round(rightMax * (1 - f)) + ' s</text>' : '';
+      return '<line x1="' + left + '" y1="' + y.toFixed(1) + '" x2="' + (w - right) + '" y2="' + y.toFixed(1) + '" stroke="#e6ece2" stroke-width="1"/>' +
+        '<text x="' + (left - 6) + '" y="' + (y + 3.5) + '" text-anchor="end" font-size="9" fill="#849282">' + labL + '</text>' + labR;
+    }).join('');
+
+    var every = dates.length > 24 ? 4 : (dates.length > 14 ? 3 : (dates.length > 8 ? 2 : 1));
+    var xLabels = dates.map(function (d, i) {
+      if (i !== 0 && i !== dates.length - 1 && i % every !== 0) return '';
+      return '<text x="' + xAt(i).toFixed(1) + '" y="' + (h - 8) + '" text-anchor="middle" font-size="9" fill="#849282">' + esc(fmtShort(d)) + '</text>';
+    }).join('');
+
+    var lines = active.map(function (t) {
+      var pts = t.series.slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+      var path = pts.map(function (p, i) {
+        return (i ? 'L' : 'M') + xAt(dateIndex[p.date]).toFixed(1) + ',' + yAt(valOf(t, p), t).toFixed(1);
+      }).join(' ');
+      var area = focus ? ('M' + xAt(dateIndex[pts[0].date]).toFixed(1) + ',' + (top + innerH) + ' ' +
+        path.replace(/^M/, 'L') + ' L' + xAt(dateIndex[pts[pts.length - 1].date]).toFixed(1) + ',' + (top + innerH) + ' Z') : '';
+      var dots = pts.map(function (p) {
+        var x = xAt(dateIndex[p.date]), y = yAt(valOf(t, p), t);
+        return '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + (focus ? 4.2 : 2.6) + '" fill="#fff" stroke="' + t.color + '" stroke-width="' + (focus ? 2.4 : 1.8) + '">' +
+          '<title>' + esc(t.name) + ' · ' + esc(fmtShort(p.date)) + ': ' + valOf(t, p) + (t.unit === 's' ? ' s' : '') + '</title></circle>';
+      }).join('');
+      return (area ? '<path d="' + area + '" fill="' + t.color + '" fill-opacity="0.08" stroke="none"/>' : '') +
+        '<path d="' + path + '" fill="none" stroke="' + t.color + '" stroke-width="' + (focus ? 3 : 2.1) + '" stroke-linecap="round" stroke-linejoin="round"' +
+        (t.unit === 's' && hasSecondary ? ' stroke-dasharray="6 4"' : '') + '/>' + dots;
+    }).join('');
+
+    var svgId = 'progressSvg';
+    $('#progressChartWrap').innerHTML =
+      '<div class="chart-scroll">' +
+        '<svg id="' + svgId + '" viewBox="0 0 ' + w + ' ' + h + '" style="min-width:' + w + 'px;width:' + w + 'px;height:' + h + 'px" role="img" aria-label="Andamento progressi">' +
+          grid + xLabels + lines +
+          '<g id="progressHover" style="display:none">' +
+            '<line id="progressHoverLine" y1="' + top + '" y2="' + (top + innerH) + '" stroke="#213024" stroke-opacity="0.35" stroke-width="1.2" stroke-dasharray="3 3"/>' +
+          '</g>' +
+          '<rect id="progressHit" x="' + left + '" y="' + top + '" width="' + innerW + '" height="' + innerH + '" fill="transparent" style="cursor:crosshair"/>' +
+        '</svg>' +
+      '</div>' +
+      '<div id="progressTooltip" class="progress-tooltip" hidden></div>' +
+      (hasSecondary ? '<p class="progress-axis-note">Asse sinistro: ripetizioni · tratteggio e asse destro: secondi (Plank)</p>' : '');
+
+    ui.progressChart = {
+      dates: dates, xAt: xAt, left: left, innerW: innerW, dateIndex: dateIndex,
+      active: active, valOf: valOf, metric: metric, w: w
+    };
+
+    // statistiche
+    if (focus) {
+      var unit = focus.unit;
+      $('#progressStats').innerHTML = '<div class="trend-detail-stats">' +
+        '<span>Sedute: <b>' + focus.series.length + '</b></span>' +
+        '<span>Miglior seduta: <b>' + (focus.best ? focus.best.total + ' ' + unit + ' (' + fmtShort(focus.best.date) + ')' : '—') + '</b></span>' +
+        '<span>Miglior serie: <b>' + focus.bestMax + (unit === 's' ? ' s' : '') + '</b></span>' +
+        '<span>Media a seduta: <b>' + fmtNumber(focus.avgTotal) + '</b></span>' +
+        '<span>Ultima: <b>' + focus.last.formatted + '</b>' + (focus.last.simplified ? ' <span class="simp-tag">semplificato</span>' : '') + '</span>' +
+        deltaBadge(focus.delta) +
+        '</div>';
+    } else {
+      var improved = withData.filter(function (t) { return t.delta != null && t.delta > 0; })
+        .sort(function (a, b) { return b.delta - a.delta; }).slice(0, 2);
+      $('#progressStats').innerHTML = '<div class="trend-detail-stats">' +
+        '<span>Esercizi con dati: <b>' + withData.length + '</b></span>' +
+        '<span>Sedute: <b>' + dates.length + '</b></span>' +
+        (improved.length ? '<span>Ultimi aumenti: <b>' + improved.map(function (t) { return esc(t.name) + ' +' + t.delta; }).join(', ') + '</b></span>' : '') +
+        '</div>';
+    }
+
+    // elenco compatto (senza grafici separati: seleziona l'esercizio nel grafico unificato)
+    $('#progressList').innerHTML = allSeries.map(function (t) {
+      return '<button type="button" class="progress-row' + (focus && focus.id === t.id ? ' active' : '') + '" data-focus="' + esc(t.id) + '">' +
+        '<span class="progress-row-dot" style="background:' + t.color + '"></span>' +
+        '<span class="progress-row-main">' +
+          '<span class="progress-row-name">' + esc(t.name) + '</span>' +
+          '<span class="progress-row-sub">' + (t.last
+            ? 'Ultima: ' + t.last.formatted + (t.last.simplified ? ' <span class="simp-tag">sempl.</span>' : '') + ' · miglior serie ' + t.bestMax + ' · ' + t.series.length + ' sedute'
+            : 'Nessuna seduta registrata') + '</span>' +
+        '</span>' +
+        deltaBadge(t.delta) +
+        '</button>';
+    }).join('');
+  }
+
+  function updateProgressHover(clientX, svgEl) {
+    var cfg = ui.progressChart;
+    if (!cfg) return;
+    var rect = svgEl.getBoundingClientRect();
+    var scale = cfg.w / rect.width;
+    var vx = (clientX - rect.left) * scale;
+    var idx = Math.round((vx - cfg.left) / (cfg.innerW / Math.max(1, cfg.dates.length - 1)));
+    idx = clamp(idx, 0, cfg.dates.length - 1);
+    var date = cfg.dates[idx];
+    var x = cfg.xAt(idx);
+    var line = $('#progressHoverLine');
+    var group = $('#progressHover');
+    var tip = $('#progressTooltip');
+    if (!line || !group || !tip) return;
+    group.style.display = '';
+    line.setAttribute('x1', x.toFixed(1));
+    line.setAttribute('x2', x.toFixed(1));
+    var rows = cfg.active.map(function (t) {
+      var p = t.series.find(function (s) { return s.date === date; });
+      if (!p) return '';
+      return '<div class="tip-row"><span class="legend-dot" style="background:' + t.color + '"></span>' +
+        '<span class="tip-name">' + esc(t.name) + '</span>' +
+        '<b>' + cfg.valOf(t, p) + (t.unit === 's' ? ' s' : '') + '</b></div>';
+    }).filter(Boolean).join('');
+    tip.innerHTML = '<div class="tip-date">' + esc(fmtLong(date)) + '</div>' + (rows || '<div class="tip-row">Nessun dato</div>');
+    tip.hidden = false;
+    var wrap = $('#progressChartWrap');
+    var leftPx = clamp((clientX - wrap.getBoundingClientRect().left) - 80, 8, Math.max(8, wrap.clientWidth - 180));
+    tip.style.left = leftPx + 'px';
+  }
+
+  function hideProgressHover() {
+    var group = $('#progressHover');
+    var tip = $('#progressTooltip');
+    if (group) group.style.display = 'none';
+    if (tip) tip.hidden = true;
+  }
+
   function renderDashboard() {
     var workouts = sortedWorkoutsAsc();
     var hasData = workouts.length > 0;
@@ -901,95 +1118,8 @@
         maxDelta: last && prev ? last.max - prev.max : null
       };
     }).filter(function (t) { return !t.ex._deleted || t.series.length > 0; });
-    if (!ui.selectedTrend || !trendData.some(function (t) { return t.ex.id === ui.selectedTrend; })) {
-      var firstWithData = trendData.find(function (t) { return t.series.length; });
-      ui.selectedTrend = firstWithData ? firstWithData.ex.id : (trendData[0] && trendData[0].ex.id);
-    }
-    var selected = trendData.find(function (t) { return t.ex.id === ui.selectedTrend; });
 
-    $('#trendChips').innerHTML = trendData.map(function (t) {
-      return '<button type="button" class="chip' + (t.ex.id === ui.selectedTrend ? ' active' : '') +
-        '" data-trend="' + esc(t.ex.id) + '">' + esc(t.ex.name) + (t.ex._deleted ? ' (elim.)' : '') + '</button>';
-    }).join('');
-
-    if (selected) {
-      var unit = exUnit(selected.ex.id);
-      var pts = selected.series.map(function (s) { return { date: s.date, value: s.total }; });
-      var best = selected.series.reduce(function (a, b) { return (!a || b.total > a.total) ? b : a; }, null);
-      var bestMax = selected.series.reduce(function (a, b) { return Math.max(a, b.max); }, 0);
-      var avgTotal = selected.series.reduce(function (a, b) { return a + b.total; }, 0) / selected.series.length;
-      $('#trendDetail').innerHTML = '<div class="trend-detail-card">' +
-        '<div class="trend-detail-head"><h3>' + esc(selected.ex.name) + '</h3>' + deltaBadge(selected.delta) + '</div>' +
-        (pts.length > 1
-          ? '<div class="chart-scroll">' + lineChartSvg(pts, { label: 'Andamento totale ' + unit + ' per ' + selected.ex.name, scroll: true }) + '</div>'
-          : '<p class="card-sub">Registra almeno due sedute con questo esercizio per vedere il grafico di andamento.</p>') +
-        '<div class="trend-detail-stats">' +
-        '<span>Sedute: <b>' + selected.series.length + '</b></span>' +
-        '<span>Miglior seduta: <b>' + (best ? best.total + ' ' + unit + ' (' + fmtShort(best.date) + ')' : '—') + '</b></span>' +
-        '<span>Miglior serie: <b>' + bestMax + '</b></span>' +
-        '<span>Media a seduta: <b>' + fmtNumber(avgTotal) + '</b></span>' +
-        (selected.last ? '<span>Ultima: <b>' + selected.last.formatted + '</b>' +
-          (selected.last.simplified ? ' <span class="simp-tag">semplificato</span>' : '') + '</span>' : '') +
-        '</div></div>';
-    } else {
-      $('#trendDetail').innerHTML = '';
-    }
-
-    $('#trendList').innerHTML = trendData.map(function (t) {
-      return '<button type="button" class="trend-row' + (t.ex.id === ui.selectedTrend ? ' active' : '') +
-        '" data-trend="' + esc(t.ex.id) + '">' +
-        '<div class="trend-row-main">' +
-          '<div class="trend-row-name">' + esc(t.ex.name) + '</div>' +
-          '<div class="trend-row-sub">' + (t.last
-            ? 'Ultima: ' + t.last.formatted + (t.last.simplified ? ' <span class="simp-tag">sempl.</span>' : '') +
-              ' · miglior serie ' + t.last.max + ' · ' + t.series.length + ' sedute'
-            : 'Nessuna seduta registrata') + '</div>' +
-        '</div>' +
-        sparklineSvg(t.series.slice(-10).map(function (s) { return s.total; }), t.delta != null && t.delta < 0 ? '#c15548' : '#3f6b3a') +
-        deltaBadge(t.delta) +
-        '</button>';
-    }).join('');
-
-    // Scatterplot complessivo (tutti gli esercizi)
-    var colors = ['#3f6b3a','#d97b36','#4a7fb5','#b85c8a','#7a6a4a','#2f8f8a','#8b5e3c','#6b7a3f','#a04a4a','#5a6ea8','#7a5aa8'];
-    var scatterSeries = trendData.filter(function (t) { return t.series.length; });
-    var allDates = [];
-    scatterSeries.forEach(function (t) { t.series.forEach(function (p) { if (allDates.indexOf(p.date) === -1) allDates.push(p.date); }); });
-    allDates.sort();
-    if (allDates.length >= 2 && scatterSeries.length) {
-      var sw = Math.max(560, 40 + allDates.length * 28), sh = 220, sl = 38, sr = 14, st = 12, sb = 34;
-      var siw = sw - sl - sr, sih = sh - st - sb;
-      var allVals = [];
-      scatterSeries.forEach(function (t) { t.series.forEach(function (p) { allVals.push(p.max); }); });
-      var smin = 0, smax = Math.max.apply(null, allVals.concat([5]));
-      smax = smax + Math.max(2, Math.round(smax * 0.15));
-      function sx(date) { var i = allDates.indexOf(date); return sl + (i / Math.max(1, allDates.length - 1)) * siw; }
-      function sy(v) { return st + sih - ((v - smin) / (smax - smin || 1)) * sih; }
-      var sgrid = [0,0.25,0.5,0.75,1].map(function (t) {
-        var y = st + t * sih; var lab = Math.round(smax - t * (smax - smin));
-        return '<line x1="'+sl+'" y1="'+y+'" x2="'+(sw-sr)+'" y2="'+y+'" stroke="#e6ece2"/><text x="'+(sl-6)+'" y="'+(y+4)+'" text-anchor="end" font-size="9" fill="#849282">'+lab+'</text>';
-      }).join('');
-      var everyD = allDates.length > 20 ? Math.ceil(allDates.length / 10) : (allDates.length > 10 ? 2 : 1);
-      var labels = allDates.map(function (d,i) {
-        if (i !== 0 && i !== allDates.length-1 && i % everyD !== 0) return '';
-        return '<text x="'+sx(d).toFixed(1)+'" y="'+(sh-6)+'" text-anchor="middle" font-size="8.5" fill="#849282">'+esc(fmtShort(d))+'</text>';
-      }).join('');
-      var ptsSvg = scatterSeries.map(function (t, ti) {
-        var color = colors[ti % colors.length];
-        return t.series.map(function (p) {
-          return '<circle cx="'+sx(p.date).toFixed(1)+'" cy="'+sy(p.max).toFixed(1)+'" r="3.5" fill="'+color+'" fill-opacity="0.75"><title>'+esc(t.ex.name)+' · '+esc(fmtShort(p.date))+': max '+p.max+' (tot '+p.total+')</title></circle>';
-        }).join('');
-      }).join('');
-      var legend = '<div class="scatter-legend">' + scatterSeries.map(function (t, ti) {
-        return '<span class="legend-item"><span class="legend-dot" style="background:'+colors[ti % colors.length]+'"></span>'+esc(t.ex.name)+'</span>';
-      }).join('') + '</div>';
-      $('#scatterBlock').innerHTML = '<div class="chart-title" style="margin-top:14px">Panoramica tutti gli esercizi <span>miglior serie per seduta (scorri a destra/sinistra)</span></div>' +
-        '<div class="chart-scroll">' +
-        '<svg viewBox="0 0 '+sw+' '+sh+'" style="min-width:'+sw+'px;width:'+sw+'px;height:'+sh+'px" role="img" aria-label="Scatter andamento esercizi">' +
-        sgrid + labels + ptsSvg + '</svg></div>' + legend;
-    } else {
-      $('#scatterBlock').innerHTML = '';
-    }
+    renderProgress(trendData);
 
     /* Resoconto generale */
     var freq = {};
@@ -1175,6 +1305,90 @@
     renderAll();
   }
 
+  function fileToImageData(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onerror = function () { reject(new Error('Lettura file fallita')); };
+      reader.onload = function () {
+        var img = new Image();
+        img.onerror = function () { reject(new Error('Immagine non valida')); };
+        img.onload = function () {
+          var maxSide = 900;
+          var scale = Math.min(1, maxSide / Math.max(img.width || 1, img.height || 1));
+          var w = Math.max(1, Math.round((img.width || 1) * scale));
+          var h = Math.max(1, Math.round((img.height || 1) * scale));
+          var canvas = document.createElement('canvas');
+          canvas.width = w; canvas.height = h;
+          var ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          resolve(canvas.toDataURL('image/jpeg', 0.72));
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function processGalleryImages(files) {
+    var list = Array.prototype.slice.call(files || []).filter(function (f) {
+      return /^image\//.test(f.type || '');
+    });
+    if (!list.length) return;
+    var remaining = Math.max(0, 8 - ui.editImages.length);
+    if (remaining === 0) {
+      toast('Massimo 8 immagini per esercizio');
+      return;
+    }
+    if (list.length > remaining) {
+      list = list.slice(0, remaining);
+      toast('Aggiunte solo ' + remaining + ' immagini (massimo 8)');
+    }
+    Promise.all(list.map(function (f) {
+      return fileToImageData(f).catch(function () { return null; });
+    })).then(function (results) {
+      var added = results.filter(Boolean);
+      if (!added.length) {
+        toast('Nessuna immagine valida');
+        return;
+      }
+      ui.editImages = ui.editImages.concat(added);
+      renderEditGallery();
+      toast(added.length === 1 ? 'Immagine aggiunta' : added.length + ' immagini aggiunte');
+    });
+  }
+
+  function renderEditGallery() {
+    var box = $('#editImagePreview');
+    if (!box) return;
+    var ex = ui.editingExerciseId ? getExercise(ui.editingExerciseId) : null;
+    var hasDefault = !!(ex && !ui.editHideDefault && DATA.getIllustration(ex.guide) && ex.guide !== 'none');
+    var items = ui.editImages.map(function (src, i) {
+      return '<div class="gallery-thumb"><img src="' + esc(src) + '" alt="Immagine ' + (i + 1) + '">' +
+        '<button type="button" class="gallery-remove" data-remove-image="' + i + '" aria-label="Rimuovi immagine ' + (i + 1) + '" title="Rimuovi">×</button></div>';
+    });
+    if (hasDefault) {
+      items.push('<div class="gallery-thumb default-thumb"><div class="gallery-svg">' + DATA.getIllustration(ex.guide) + '</div>' +
+        '<button type="button" class="gallery-remove" data-remove-default="1" aria-label="Rimuovi illustrazione predefinita" title="Rimuovi illustrazione predefinita">×</button>' +
+        '<span class="gallery-label">Predefinita</span></div>');
+    }
+    box.innerHTML = items.length ? items.join('') : '<p class="small-note">Nessuna immagine: verrà mostrata solo la descrizione testuale.</p>';
+    var restore = $('#editRestoreDefault');
+    if (!restore) {
+      var actions = $('.gallery-actions', $('#editExerciseForm'));
+      if (actions) {
+        restore = document.createElement('button');
+        restore.type = 'button';
+        restore.id = 'editRestoreDefault';
+        restore.className = 'btn-ghost small hidden';
+        restore.textContent = 'Ripristina illustrazione predefinita';
+        actions.appendChild(restore);
+      }
+    }
+    if (restore) restore.classList.toggle('hidden', !ex || !ui.editHideDefault);
+  }
+
   function openExerciseForm(id) {
     ui.editingExerciseId = id || null;
     var ex = id ? getExercise(id) : null;
@@ -1185,11 +1399,17 @@
     $('#editTips').value = ex ? (ex.tips || []).join('\n') : '';
     $('#editErrors').value = ex ? (ex.errors || []).join('\n') : '';
     $('#editIntro').value = ex ? (ex.intro || '') : '';
-    $('#editImages').value = ex ? (ex.images || []).join('\n') : '';
+    var allImgs = ex && Array.isArray(ex.images) ? ex.images : [];
+    var urlImgs = ex && Array.isArray(ex.urlImages) ? ex.urlImages.slice()
+      : allImgs.filter(function (src) { return /^https?:\/\//i.test(src); });
+    ui.editImages = allImgs.filter(function (src) { return urlImgs.indexOf(src) === -1; });
+    ui.editHideDefault = !!(ex && ex.hideDefaultIllustration);
+    $('#editImages').value = urlImgs.join('\n');
     $('#editRecord').value = (ex && ex.record != null) ? String(ex.record) : '';
     $('#editShowRecord').checked = ex ? ex.showRecord !== false : true;
     $('#editShowSimplified').checked = ex ? ex.showSimplified !== false : true;
     $('#btnDeleteExercise').classList.toggle('hidden', !ex);
+    renderEditGallery();
     openModal('editOverlay');
     if (!ex) setTimeout(function () { $('#editName').focus(); }, 100);
   }
@@ -1203,7 +1423,8 @@
     var intro = $('#editIntro').value.trim();
     var tips = $('#editTips').value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
     var errors = $('#editErrors').value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
-    var images = $('#editImages').value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
+    var urlImages = $('#editImages').value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
+    var images = ui.editImages.concat(urlImages);
     var recRaw = $('#editRecord').value.trim();
     var record = recRaw === '' ? null : clamp(parseInt(recRaw, 10) || 0, 0, 999);
     var showRecord = $('#editShowRecord').checked;
@@ -1218,6 +1439,8 @@
         ex.tips = tips;
         ex.errors = errors;
         ex.images = images;
+        ex.urlImages = urlImages;
+        ex.hideDefaultIllustration = ui.editHideDefault;
         ex.record = record;
         ex.showRecord = showRecord;
         ex.showSimplified = showSimplified;
@@ -1241,6 +1464,8 @@
         tips: tips,
         errors: errors,
         images: images,
+        urlImages: urlImages,
+        hideDefaultIllustration: ui.editHideDefault,
         record: record,
         showRecord: showRecord,
         showSimplified: showSimplified,
@@ -1249,6 +1474,20 @@
       state.exercises.push(created);
       Object.keys(state.drafts).forEach(function (date) { ensureDraftEntries(state.drafts[date]); });
       toast('Esercizio aggiunto');
+    }
+    // verifica approx dimensione prima del salvataggio (localStorage ~5 MB)
+    var candidate = deepClone(state);
+    var targetEx = ui.editingExerciseId
+      ? candidate.exercises.concat(candidate.archived).find(function (it) { return it.id === ui.editingExerciseId; })
+      : candidate.exercises[candidate.exercises.length - 1];
+    if (targetEx) {
+      targetEx.images = images;
+      targetEx.urlImages = urlImages;
+      targetEx.hideDefaultIllustration = ui.editHideDefault;
+    }
+    if (JSON.stringify(candidate).length > 4200000) {
+      toast('Troppi dati immagini: rimuovi qualche foto (limite circa 4 MB)');
+      return;
     }
     saveState();
     closeModal('editOverlay');
@@ -1485,20 +1724,39 @@
       toast('Campi azzerati');
     });
 
-    /* Dashboard */
-    $('#trendChips').addEventListener('click', function (e) {
-      var chip = e.target.closest('[data-trend]');
-      if (!chip) return;
-      ui.selectedTrend = chip.dataset.trend;
+    /* Dashboard — grafico unificato progressi */
+    function progressSelect(id) {
+      ui.progressFocus = (ui.progressFocus === id) ? null : (id || null);
+      hideProgressHover();
       renderDashboard();
+    }
+    $('#progressControls').addEventListener('click', function (e) {
+      var metricBtn = e.target.closest('[data-metric]');
+      if (metricBtn) {
+        ui.progressMetric = metricBtn.dataset.metric;
+        hideProgressHover();
+        renderDashboard();
+        return;
+      }
+      var focusBtn = e.target.closest('[data-focus]');
+      if (focusBtn) progressSelect(focusBtn.dataset.focus);
     });
-    $('#trendList').addEventListener('click', function (e) {
-      var row = e.target.closest('[data-trend]');
+    $('#progressList').addEventListener('click', function (e) {
+      var row = e.target.closest('[data-focus]');
       if (!row) return;
-      ui.selectedTrend = row.dataset.trend;
-      renderDashboard();
-      $('#trendDetail').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      progressSelect(row.dataset.focus);
+      $('#progressChartWrap').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     });
+    var chartWrap = $('#progressChartWrap');
+    chartWrap.addEventListener('pointermove', function (e) {
+      if (!e.target.closest('#progressHit')) return;
+      updateProgressHover(e.clientX, $('#progressSvg'));
+    });
+    chartWrap.addEventListener('pointerdown', function (e) {
+      if (!e.target.closest('#progressHit')) { hideProgressHover(); return; }
+      updateProgressHover(e.clientX, $('#progressSvg'));
+    });
+    chartWrap.addEventListener('pointerleave', hideProgressHover);
     $('#historySearch').addEventListener('input', function (e) {
       ui.historySearch = e.target.value;
       renderHistory();
@@ -1557,6 +1815,28 @@
     /* Gestione esercizi */
     $('#btnAddExercise').addEventListener('click', function () { openExerciseForm(null); });
     $('#editExerciseForm').addEventListener('submit', saveExerciseForm);
+    $('#editImageInput').addEventListener('change', function (e) {
+      processGalleryImages(e.target.files);
+      e.target.value = '';
+    });
+    $('#editImagePreview').addEventListener('click', function (e) {
+      var rem = e.target.closest('[data-remove-image]');
+      if (rem) {
+        ui.editImages.splice(parseInt(rem.dataset.removeImage, 10), 1);
+        renderEditGallery();
+        return;
+      }
+      if (e.target.closest('[data-remove-default]')) {
+        ui.editHideDefault = true;
+        renderEditGallery();
+      }
+    });
+    $('#editExerciseForm').addEventListener('click', function (e) {
+      if (e.target.closest('#editRestoreDefault')) {
+        ui.editHideDefault = false;
+        renderEditGallery();
+      }
+    });
     $('#btnDeleteExercise').addEventListener('click', function () {
       var id = ui.editingExerciseId;
       closeModal('editOverlay');
